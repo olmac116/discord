@@ -35,6 +35,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+
+      - name: Build property inspector
+        run: deno task build
+        working-directory: pi
+
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -55,7 +62,10 @@ jobs:
         run: |
           $PACKAGE_NAME = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].name
           $ARTIFACT_NAME = "$PACKAGE_NAME${{ matrix.artifact-ext }}"
-          Move-Item "target\${{ matrix.target }}\release\$PACKAGE_NAME${{ matrix.build-ext }}" $ARTIFACT_NAME
+          New-Item -ItemType Directory -Force -Path plugin | Out-Null
+          Copy-Item assets\actions, assets\pi -Destination plugin -Recurse
+          Copy-Item assets\icon.svg, assets\manifest.json -Destination plugin
+          Move-Item "target\${{ matrix.target }}\release\$PACKAGE_NAME${{ matrix.build-ext }}" "plugin\$ARTIFACT_NAME"
           echo "artifact_name=$ARTIFACT_NAME" >> $env:GITHUB_OUTPUT
 
       - name: Rename binary and output artifact name (Unix)
@@ -65,12 +75,14 @@ jobs:
         run: |
           PACKAGE_NAME=$(cargo metadata --no-deps --format-version 1 | jq -r ".packages[0].name")
           ARTIFACT_NAME="${PACKAGE_NAME}${{ matrix.artifact-ext }}"
-          mv "target/${{ matrix.target }}/release/${PACKAGE_NAME}${{ matrix.build-ext }}" "$ARTIFACT_NAME"
+          mkdir -p plugin
+          cp -R assets/actions assets/pi assets/icon.svg assets/manifest.json plugin/
+          mv "target/${{ matrix.target }}/release/${PACKAGE_NAME}${{ matrix.build-ext }}" "plugin/$ARTIFACT_NAME"
           echo "artifact_name=$ARTIFACT_NAME" >> $GITHUB_OUTPUT
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.rename_win.outputs.artifact_name || steps.rename_unix.outputs.artifact_name }}
-          path: ${{ steps.rename_win.outputs.artifact_name || steps.rename_unix.outputs.artifact_name }}
+          path: plugin/
           compression-level: 0
