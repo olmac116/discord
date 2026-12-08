@@ -15,27 +15,27 @@ jobs:
                     - target: x86_64-pc-windows-msvc
                       os: windows-latest
                       build-ext: .exe
-                      artifact-ext: -x86_64-pc-windows-msvc.exe
+                      folder: windows-x86_64
 
                     - target: x86_64-apple-darwin
                       os: macos-latest
                       build-ext: ""
-                      artifact-ext: -x86_64-apple-darwin
+                      folder: macos-x86_64
 
                     - target: aarch64-apple-darwin
                       os: macos-latest
                       build-ext: ""
-                      artifact-ext: -aarch64-apple-darwin
+                      folder: macos-aarch64
 
                     - target: x86_64-unknown-linux-gnu
                       os: ubuntu-22.04
                       build-ext: ""
-                      artifact-ext: -x86_64-unknown-linux-gnu
+                      folder: linux-x86_64
 
                     - target: aarch64-unknown-linux-gnu
                       os: ubuntu-22.04-arm
                       build-ext: ""
-                      artifact-ext: -aarch64-unknown-linux-gnu
+                      folder: linux-aarch64
 
         steps:
             - name: Checkout
@@ -52,11 +52,6 @@ jobs:
               with:
                   deno-version: v2.x
 
-            - name: Verify Deno
-              run: |
-                  deno --version
-                  deno info
-
             - name: Install property inspector dependencies
               working-directory: pi
               run: deno install
@@ -65,16 +60,10 @@ jobs:
               working-directory: pi
               run: deno task build
 
-            - name: Set up Rust toolchain
+            - name: Set up Rust
               uses: dtolnay/rust-toolchain@stable
               with:
                   targets: ${{ matrix.target }}
-
-            - name: Verify Rust installation
-              run: |
-                  rustc --version
-                  cargo --version
-                  rustup target list --installed
 
             - name: Set up Rust cache
               uses: swatinem/rust-cache@v2
@@ -84,39 +73,60 @@ jobs:
             - name: Build binary
               run: cargo build --release --target ${{ matrix.target }}
 
-            - name: Prepare plugin directory (Unix)
+            - name: Prepare plugin (Unix)
               if: runner.os != 'Windows'
               shell: bash
               run: |
                   PACKAGE_NAME=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')
-                  ARTIFACT_NAME="${PACKAGE_NAME}${{ matrix.artifact-ext }}"
 
-                  mkdir -p plugin
-                  cp -R assets/actions assets/pi assets/icon.svg assets/manifest.json plugin/
+                  mkdir -p "dist/${{ matrix.folder }}"
 
-                  mv "target/${{ matrix.target }}/release/${PACKAGE_NAME}${{ matrix.build-ext }}" \
-                     "plugin/${ARTIFACT_NAME}"
+                  cp -R assets/actions assets/pi assets/icon.svg assets/manifest.json "dist/${{ matrix.folder }}/"
 
-                  echo "ARTIFACT_NAME=${ARTIFACT_NAME}" >> "$GITHUB_ENV"
+                  cp "target/${{ matrix.target }}/release/${PACKAGE_NAME}" \
+                     "dist/${{ matrix.folder }}/${PACKAGE_NAME}"
 
-            - name: Prepare plugin directory (Windows)
+            - name: Prepare plugin (Windows)
               if: runner.os == 'Windows'
               shell: pwsh
               run: |
                   $PACKAGE_NAME = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].name
-                  $ARTIFACT_NAME = "$PACKAGE_NAME${{ matrix.artifact-ext }}"
 
-                  New-Item -ItemType Directory -Force -Path plugin | Out-Null
-                  Copy-Item assets/actions, assets/pi -Destination plugin -Recurse
-                  Copy-Item assets/icon.svg, assets/manifest.json -Destination plugin
+                  New-Item -ItemType Directory -Force -Path "dist/${{ matrix.folder }}" | Out-Null
 
-                  Move-Item "target/${{ matrix.target }}/release/$PACKAGE_NAME${{ matrix.build-ext }}" "plugin/$ARTIFACT_NAME"
+                  Copy-Item assets/actions, assets/pi -Destination "dist/${{ matrix.folder }}" -Recurse
+                  Copy-Item assets/icon.svg, assets/manifest.json -Destination "dist/${{ matrix.folder }}"
 
-                  echo "ARTIFACT_NAME=$ARTIFACT_NAME" >> $env:GITHUB_ENV
+                  Copy-Item "target/${{ matrix.target }}/release/$PACKAGE_NAME.exe" "dist/${{ matrix.folder }}/"
 
-            - name: Upload artifact
+            - name: Upload platform build
               uses: actions/upload-artifact@v4
               with:
-                  name: ${{ env.ARTIFACT_NAME }}
-                  path: plugin/
+                  name: build-${{ matrix.folder }}
+                  path: dist/${{ matrix.folder }}/
+                  compression-level: 0
+
+    package:
+        name: Package all platforms
+        needs: build
+        runs-on: ubuntu-22.04
+
+        steps:
+            - name: Download all builds
+              uses: actions/download-artifact@v4
+              with:
+                  pattern: build-*
+                  path: combined
+                  merge-multiple: false
+
+            - name: Create final ZIP
+              run: |
+                  cd combined
+                  zip -r ../discord-all-platforms.zip .
+
+            - name: Upload final ZIP
+              uses: actions/upload-artifact@v4
+              with:
+                  name: discord-all-platforms
+                  path: discord-all-platforms.zip
                   compression-level: 0
