@@ -7,6 +7,7 @@ jobs:
     build:
         name: Build for ${{ matrix.target }}
         runs-on: ${{ matrix.os }}
+
         strategy:
             fail-fast: false
             matrix:
@@ -38,7 +39,7 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v5
 
             - name: Install Linux dependencies
               if: runner.os == 'Linux'
@@ -48,6 +49,17 @@ jobs:
 
             - name: Set up Deno
               uses: denoland/setup-deno@v2
+              with:
+                  deno-version: v2.x
+
+            - name: Verify Deno
+              run: |
+                  deno --version
+                  deno info
+
+            - name: Install property inspector dependencies
+              working-directory: pi
+              run: deno install
 
             - name: Build property inspector
               working-directory: pi
@@ -72,14 +84,14 @@ jobs:
             - name: Build binary
               run: cargo build --release --target ${{ matrix.target }}
 
-            - name: Prepare plugin directory
+            - name: Prepare plugin directory (Unix)
+              if: runner.os != 'Windows'
               shell: bash
               run: |
                   PACKAGE_NAME=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')
                   ARTIFACT_NAME="${PACKAGE_NAME}${{ matrix.artifact-ext }}"
 
                   mkdir -p plugin
-
                   cp -R assets/actions assets/pi assets/icon.svg assets/manifest.json plugin/
 
                   mv "target/${{ matrix.target }}/release/${PACKAGE_NAME}${{ matrix.build-ext }}" \
@@ -95,7 +107,6 @@ jobs:
                   $ARTIFACT_NAME = "$PACKAGE_NAME${{ matrix.artifact-ext }}"
 
                   New-Item -ItemType Directory -Force -Path plugin | Out-Null
-
                   Copy-Item assets/actions, assets/pi -Destination plugin -Recurse
                   Copy-Item assets/icon.svg, assets/manifest.json -Destination plugin
 
