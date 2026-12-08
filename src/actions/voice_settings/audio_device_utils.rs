@@ -132,3 +132,27 @@ pub async fn get_audio_device_settings(
 	.await
 	.clone()
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use discord_ipc_rust::models::send::commands::SetVoiceSettingsArgs;
+
+	#[test]
+	fn device_updates_omit_read_only_available_devices() {
+		let args: SetVoiceSettingsArgs = AudioDeviceWrapper {
+			device_type: AudioDeviceType::Input,
+			device_id: "input".to_owned(),
+			volume: 50.0,
+			available_devices: vec![VoiceAvailableDevice {
+				id: "input".to_owned(),
+				name: "Input".to_owned(),
+			}],
+		}
+		.into();
+		let value = serde_json::to_value(args).unwrap();
+
+		assert_eq!(value["input"]["device_id"], "input");
+		assert!(value["input"].get("available_devices").is_none());
+	}
+}

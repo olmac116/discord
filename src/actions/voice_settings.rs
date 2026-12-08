@@ -59,7 +59,7 @@ async fn update_voice_setting(
 pub struct ToggleMuteAction;
 #[async_trait]
 impl Action for ToggleMuteAction {
-	const UUID: ActionUuid = "me.amankhanna.oadiscord.togglemute";
+	const UUID: ActionUuid = "me.olmac16.discordFixed.togglemute";
 	type Settings = HashMap<String, String>;
 
 	async fn key_up(
@@ -85,7 +85,7 @@ impl Action for ToggleMuteAction {
 pub struct ToggleDeafenAction;
 #[async_trait]
 impl Action for ToggleDeafenAction {
-	const UUID: ActionUuid = "me.amankhanna.oadiscord.toggledeafen";
+	const UUID: ActionUuid = "me.olmac16.discordFixed.toggledeafen";
 	type Settings = HashMap<String, String>;
 
 	async fn key_up(
@@ -111,7 +111,7 @@ impl Action for ToggleDeafenAction {
 pub struct PushToMuteAction;
 #[async_trait]
 impl Action for PushToMuteAction {
-	const UUID: ActionUuid = "me.amankhanna.oadiscord.pushtomute";
+	const UUID: ActionUuid = "me.olmac16.discordFixed.pushtomute";
 	type Settings = HashMap<String, String>;
 
 	async fn key_down(
@@ -150,7 +150,7 @@ impl Action for PushToMuteAction {
 pub struct PushToTalkAction;
 #[async_trait]
 impl Action for PushToTalkAction {
-	const UUID: ActionUuid = "me.amankhanna.oadiscord.pushtotalk";
+	const UUID: ActionUuid = "me.olmac16.discordFixed.pushtotalk";
 	type Settings = HashMap<String, String>;
 
 	async fn key_down(
@@ -189,7 +189,7 @@ impl Action for PushToTalkAction {
 pub struct ToggleVoiceInputModeAction;
 #[async_trait]
 impl Action for ToggleVoiceInputModeAction {
-	const UUID: ActionUuid = "me.amankhanna.oadiscord.togglevoiceinputmode";
+	const UUID: ActionUuid = "me.olmac16.discordFixed.togglevoiceinputmode";
 	type Settings = HashMap<String, String>;
 
 	async fn key_up(

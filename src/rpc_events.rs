@@ -2,31 +2,26 @@ use crate::actions::audio_device_utils::{
 	AudioDeviceType, AudioDeviceWrapper, user_voice_settings_map,
 };
 use crate::client::{current_user_id, current_voice_channel, schedule_reconnect};
-use crate::current_settings;
 
 use discord_ipc_rust::models::receive::events::NotificationCreateData;
 use discord_ipc_rust::models::receive::{
 	ReceivedItem, commands::ReturnedCommand, events::ReturnedEvent,
 };
-use openaction::{Action as _, ActionUuid, set_global_settings, visible_instances};
+use openaction::{Action as _, ActionUuid, visible_instances};
 
 // Central handler for Discord RPC events and command responses we subscribe to (e.g., voice settings).
 pub async fn handle_rpc_event(item: ReceivedItem) {
 	match item {
 		ReceivedItem::Event(event) => match *event {
 			ReturnedEvent::Error(error) => {
-				log::error!(
-					"Discord RPC error: code {:?}, message {:?}",
-					error.code,
-					error.message
-				);
 				if error.code == 4006 {
-					let mut current = current_settings().write().await;
-					current.access_token.clear();
-					if let Err(e) = set_global_settings(&*current).await {
-						log::error!("Failed to clear access token in settings: {}", e);
-					}
-					schedule_reconnect();
+					log::warn!("Discord RPC request rejected (4006): {}", error.message);
+				} else {
+					log::error!(
+						"Discord RPC error: code {:?}, message {:?}",
+						error.code,
+						error.message
+					);
 				}
 			}
 			ReturnedEvent::VoiceSettingsUpdate(voice) => apply_voice_state(voice).await,
@@ -78,6 +73,9 @@ pub async fn handle_rpc_event(item: ReceivedItem) {
 		},
 		ReceivedItem::Command(command) => match *command {
 			ReturnedCommand::GetVoiceSettings(voice) => {
+				apply_voice_state(voice).await;
+			}
+			ReturnedCommand::SetVoiceSettings(voice) => {
 				apply_voice_state(voice).await;
 			}
 			ReturnedCommand::GetGuilds { guilds } => {

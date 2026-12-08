@@ -57,6 +57,35 @@ async fn reinitialize() {
 	match create_discord_client(&settings).await {
 		Ok(client) => {
 			*discord_client().write().await = Some(client);
+
+			if settings.access_token.is_empty() {
+				let mut client_lock = discord_client().write().await;
+				let Some(client) = client_lock.as_mut() else {
+					return;
+				};
+				if let Err(e) = client
+					.emit_command(&SentCommand::Authorize(AuthorizeArgs {
+						client_id: settings.client_id.clone(),
+						scopes: vec![
+							"rpc".to_owned(),
+							"rpc.voice.read".to_owned(),
+							"rpc.voice.write".to_owned(),
+							"rpc.notifications.read".to_owned(),
+							"identify".to_owned(),
+						],
+						rpc_token: None,
+						username: None,
+					}))
+					.await
+				{
+					*client_lock = None;
+					log::error!("Failed to start authorization: {}", e);
+					update_error(&format!("Failed to start authorization: {}", e)).await;
+					return;
+				}
+				log::info!("Sent authorization request to Discord");
+			}
+
 			reconnecting_flag().store(false, Ordering::SeqCst);
 		}
 		Err(e) => {
@@ -193,7 +222,7 @@ async fn setup_discord_client(
 	Ok(())
 }
 
-// Internal logic that actually connects to Discord and performs OAuth if necessary.
+// Connects to Discord and installs the OAuth callback when authorization is needed.
 async fn create_discord_client(settings: &DiscordSettings) -> Result<DiscordIpcClient, String> {
 	if settings.client_id.is_empty() || settings.client_secret.is_empty() {
 		return Err("Client ID or Client Secret not configured".to_owned());
@@ -212,7 +241,6 @@ async fn create_discord_client(settings: &DiscordSettings) -> Result<DiscordIpcC
 		Ok(rpc)
 	} else {
 		log::info!("Starting OAuth authorization flow");
-
 		let client_id = settings.client_id.clone();
 		let client_secret = settings.client_secret.clone();
 
@@ -272,26 +300,6 @@ async fn create_discord_client(settings: &DiscordSettings) -> Result<DiscordIpcC
 		})
 		.await;
 
-		rpc.emit_command(&SentCommand::Authorize(AuthorizeArgs {
-			client_id: settings.client_id.clone(),
-			scopes: vec![
-				"rpc".to_owned(),
-				"rpc.voice.read".to_owned(),
-				"rpc.voice.write".to_owned(),
-				"rpc.video.read".to_owned(),
-				"rpc.video.write".to_owned(),
-				"rpc.screenshare.read".to_owned(),
-				"rpc.screenshare.write".to_owned(),
-				"rpc.notifications.read".to_owned(),
-				"identify".to_owned(),
-			],
-			rpc_token: None,
-			username: None,
-		}))
-		.await
-		.map_err(|e| format!("Failed to start authorization: {}", e))?;
-
-		log::info!("Sent authorization request to Discord");
 		Ok(rpc)
 	}
 }

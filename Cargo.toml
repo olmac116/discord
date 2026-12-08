@@ -1,16 +1,20 @@
 [package]
-name = "oadiscord"
+name = "discordFixed"
 edition = "2024"
 
 [dependencies]
 openaction = "2.8"
-discord-ipc-rust = { git = "https://github.com/nekename/discord-ipc-rust.git" }
+discord-ipc-rust = { path = "vendor/discord-ipc-rust" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros"] }
 log = "0.4"
 simplelog = "0.12"
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "form", "json"] }
+reqwest = { version = "0.13", default-features = false, features = [
+    "rustls",
+    "form",
+    "json",
+] }
 
 [profile.release]
 strip = true

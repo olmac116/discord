@@ -37,6 +37,7 @@ impl ChannelKind {
 			| ChannelType::GuildDirectory
 			| ChannelType::GuildForum
 			| ChannelType::GuildMedia => false,
+			ChannelType::Unknown(_) => false,
 		}
 	}
 }
@@ -157,15 +158,38 @@ impl PiRequest {
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
 pub struct ChannelActionSettings {
 	pub guild_id: String,
 	pub channel_id: String,
 }
 
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn accepts_equibop_channel_type_and_filters_it() {
+		let channel: Channel =
+			serde_json::from_str(r#"{"id":"channel","name":"unknown","type":20}"#).unwrap();
+
+		assert!(matches!(channel.channel_type, ChannelType::Unknown(20)));
+		assert!(!ChannelKind::Text.matches(&channel.channel_type));
+	}
+
+	#[test]
+	fn defaults_missing_channel_settings() {
+		let settings: ChannelActionSettings = serde_json::from_str("{}").unwrap();
+
+		assert!(settings.guild_id.is_empty());
+		assert!(settings.channel_id.is_empty());
+	}
+}
+
 pub struct TextChannelAction;
 #[async_trait]
 impl Action for TextChannelAction {
-	const UUID: ActionUuid = "me.amankhanna.oadiscord.textchannel";
+	const UUID: ActionUuid = "me.olmac16.discordFixed.textchannel";
 	type Settings = ChannelActionSettings;
 
 	async fn property_inspector_did_appear(
@@ -229,7 +253,7 @@ async fn sync_voice_channel_state(
 pub struct VoiceChannelAction;
 #[async_trait]
 impl Action for VoiceChannelAction {
-	const UUID: ActionUuid = "me.amankhanna.oadiscord.voicechannel";
+	const UUID: ActionUuid = "me.olmac16.discordFixed.voicechannel";
 	type Settings = ChannelActionSettings;
 
 	async fn will_appear(
