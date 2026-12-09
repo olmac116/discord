@@ -138,14 +138,9 @@ jobs:
                   echo "Release contents:"
                   find release -maxdepth 3 -type f | sort
 
-            - name: Create final ZIP
-              run: |
-                  cd release
-                  zip -r ../discord-all-platforms.zip .
-
-            - name: Upload final ZIP
+            - name: Upload final release
               uses: actions/upload-artifact@v4
               with:
                   name: discord-all-platforms
-                  path: discord-all-platforms.zip
+                  path: release/
                   compression-level: 0
