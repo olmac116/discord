@@ -98,7 +98,7 @@ jobs:
                   compression-level: 0
 
     package:
-        name: Package everything into one ZIP
+        name: Package release
         needs: build
         runs-on: ubuntu-22.04
 
@@ -106,23 +106,25 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v5
 
-            - name: Download all binaries
+            - name: Download binaries
               uses: actions/download-artifact@v4
               with:
                   pattern: binary-*
-                  path: final
+                  path: release
                   merge-multiple: true
 
-            - name: Copy shared plugin assets
+            - name: Copy generated plugin assets
               run: |
-                  cp -R assets/pi final/pi
-                  cp -R assets/actions final/actions
-                  cp assets/manifest.json final/manifest.json
-                  cp assets/icon.svg final/icon.svg
+                  cp -R assets/. release/
+
+            - name: Verify release contents
+              run: |
+                  echo "Final release contents:"
+                  find release -maxdepth 2 -type f | sort
 
             - name: Create ZIP
               run: |
-                  cd final
+                  cd release
                   zip -r ../discord-all-platforms.zip .
 
             - name: Upload final ZIP
