@@ -4,9 +4,40 @@ on:
     workflow_dispatch:
 
 jobs:
+    assets:
+        name: Build property inspector
+        runs-on: ubuntu-22.04
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v5
+
+            - name: Set up Deno
+              uses: denoland/setup-deno@v2
+              with:
+                  deno-version: v2.x
+
+            - name: Install Deno dependencies
+              working-directory: pi
+              run: deno install
+
+            - name: Build property inspector
+              working-directory: pi
+              run: deno task build
+
+            - name: Upload generated assets
+              uses: actions/upload-artifact@v4
+              with:
+                  name: plugin-assets
+                  path: assets/
+                  include-hidden-files: true
+                  compression-level: 0
+
     build:
         name: Build for ${{ matrix.target }}
         runs-on: ${{ matrix.os }}
+
+        needs: assets
 
         strategy:
             fail-fast: false
@@ -40,22 +71,9 @@ jobs:
               if: runner.os == 'Linux'
               run: |
                   sudo apt-get update
-                  sudo apt-get install -y jq build-essential pkg-config
+                  sudo apt-get install -y build-essential pkg-config
 
-            - name: Set up Deno
-              uses: denoland/setup-deno@v2
-              with:
-                  deno-version: v2.x
-
-            - name: Install property inspector dependencies
-              working-directory: pi
-              run: deno install
-
-            - name: Build property inspector
-              working-directory: pi
-              run: deno task build
-
-            - name: Set up Rust
+            - name: Set up Rust toolchain
               uses: dtolnay/rust-toolchain@stable
               with:
                   targets: ${{ matrix.target }}
@@ -65,64 +83,62 @@ jobs:
               with:
                   key: ${{ matrix.target }}
 
-            - name: Build binary
+            - name: Create working directory
+              run: mkdir dist
+
+            - name: Build Rust binary
               run: cargo build --release --target ${{ matrix.target }}
 
-            - name: Prepare binary (Unix)
+            - name: Copy compiled binary (Unix)
               if: runner.os != 'Windows'
               shell: bash
               run: |
-                  PACKAGE_NAME=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')
-
-                  mkdir -p dist
+                  PACKAGE_NAME=$(cargo metadata --no-deps --format-version 1 | python3 -c "import json,sys; print(json.load(sys.stdin)['packages'][0]['name'])")
 
                   cp "target/${{ matrix.target }}/release/${PACKAGE_NAME}" \
                      "dist/${PACKAGE_NAME}-${{ matrix.target }}"
 
-            - name: Prepare binary (Windows)
+            - name: Copy compiled binary (Windows)
               if: runner.os == 'Windows'
               shell: pwsh
               run: |
                   $PACKAGE_NAME = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].name
 
-                  New-Item -ItemType Directory -Force -Path dist | Out-Null
-
                   Copy-Item "target/${{ matrix.target }}/release/$PACKAGE_NAME.exe" `
                             "dist/$PACKAGE_NAME-${{ matrix.target }}.exe"
 
-            - name: Upload binary
+            - name: Upload compiled binary
               uses: actions/upload-artifact@v4
               with:
                   name: binary-${{ matrix.target }}
-                  path: dist/*
+                  path: dist/
                   compression-level: 0
 
     package:
         name: Package release
-        needs: build
         runs-on: ubuntu-22.04
+        needs: [assets, build]
 
         steps:
-            - name: Checkout
-              uses: actions/checkout@v5
-
-            - name: Download binaries
+            - name: Download compiled binaries
               uses: actions/download-artifact@v4
               with:
                   pattern: binary-*
-                  path: release
+                  path: release/
                   merge-multiple: true
 
-            - name: Copy generated plugin assets
-              run: |
-                  cp -R assets/. release/
+            - name: Download generated plugin assets
+              uses: actions/download-artifact@v4
+              with:
+                  name: plugin-assets
+                  path: release/
 
-            - name: Verify release contents
+            - name: Verify output
               run: |
-                  echo "Final release contents:"
-                  find release -maxdepth 2 -type f | sort
+                  echo "Release contents:"
+                  find release -maxdepth 3 -type f | sort
 
-            - name: Create ZIP
+            - name: Create final ZIP
               run: |
                   cd release
                   zip -r ../discord-all-platforms.zip .
