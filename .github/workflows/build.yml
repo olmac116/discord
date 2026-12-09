@@ -14,28 +14,23 @@ jobs:
                 include:
                     - target: x86_64-pc-windows-msvc
                       os: windows-latest
-                      build-ext: .exe
-                      folder: windows-x86_64
+                      ext: .exe
 
                     - target: x86_64-apple-darwin
                       os: macos-latest
-                      build-ext: ""
-                      folder: macos-x86_64
+                      ext: ""
 
                     - target: aarch64-apple-darwin
                       os: macos-latest
-                      build-ext: ""
-                      folder: macos-aarch64
+                      ext: ""
 
                     - target: x86_64-unknown-linux-gnu
                       os: ubuntu-22.04
-                      build-ext: ""
-                      folder: linux-x86_64
+                      ext: ""
 
                     - target: aarch64-unknown-linux-gnu
                       os: ubuntu-22.04-arm
-                      build-ext: ""
-                      folder: linux-aarch64
+                      ext: ""
 
         steps:
             - name: Checkout
@@ -73,55 +68,61 @@ jobs:
             - name: Build binary
               run: cargo build --release --target ${{ matrix.target }}
 
-            - name: Prepare plugin (Unix)
+            - name: Prepare binary (Unix)
               if: runner.os != 'Windows'
               shell: bash
               run: |
                   PACKAGE_NAME=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].name')
 
-                  mkdir -p "dist/${{ matrix.folder }}"
-
-                  cp -R assets/actions assets/pi assets/icon.svg assets/manifest.json "dist/${{ matrix.folder }}/"
+                  mkdir -p dist
 
                   cp "target/${{ matrix.target }}/release/${PACKAGE_NAME}" \
-                     "dist/${{ matrix.folder }}/${PACKAGE_NAME}"
+                     "dist/${PACKAGE_NAME}-${{ matrix.target }}"
 
-            - name: Prepare plugin (Windows)
+            - name: Prepare binary (Windows)
               if: runner.os == 'Windows'
               shell: pwsh
               run: |
                   $PACKAGE_NAME = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].name
 
-                  New-Item -ItemType Directory -Force -Path "dist/${{ matrix.folder }}" | Out-Null
+                  New-Item -ItemType Directory -Force -Path dist | Out-Null
 
-                  Copy-Item assets/actions, assets/pi -Destination "dist/${{ matrix.folder }}" -Recurse
-                  Copy-Item assets/icon.svg, assets/manifest.json -Destination "dist/${{ matrix.folder }}"
+                  Copy-Item "target/${{ matrix.target }}/release/$PACKAGE_NAME.exe" `
+                            "dist/$PACKAGE_NAME-${{ matrix.target }}.exe"
 
-                  Copy-Item "target/${{ matrix.target }}/release/$PACKAGE_NAME.exe" "dist/${{ matrix.folder }}/"
-
-            - name: Upload platform build
+            - name: Upload binary
               uses: actions/upload-artifact@v4
               with:
-                  name: build-${{ matrix.folder }}
-                  path: dist/${{ matrix.folder }}/
+                  name: binary-${{ matrix.target }}
+                  path: dist/*
                   compression-level: 0
 
     package:
-        name: Package all platforms
+        name: Package everything into one ZIP
         needs: build
         runs-on: ubuntu-22.04
 
         steps:
-            - name: Download all builds
+            - name: Checkout
+              uses: actions/checkout@v5
+
+            - name: Download all binaries
               uses: actions/download-artifact@v4
               with:
-                  pattern: build-*
-                  path: combined
-                  merge-multiple: false
+                  pattern: binary-*
+                  path: final
+                  merge-multiple: true
 
-            - name: Create final ZIP
+            - name: Copy shared plugin assets
               run: |
-                  cd combined
+                  cp -R assets/pi final/pi
+                  cp -R assets/actions final/actions
+                  cp assets/manifest.json final/manifest.json
+                  cp assets/icon.svg final/icon.svg
+
+            - name: Create ZIP
+              run: |
+                  cd final
                   zip -r ../discord-all-platforms.zip .
 
             - name: Upload final ZIP
